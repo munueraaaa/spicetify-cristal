@@ -21,7 +21,8 @@ Hecho para Linux con KDE Plasma (funciona también fuera de KDE, sin la barra de
 - **Icono cromado:** el logo de Spotify de siempre, en metal gris en vez de verde. Sale en la barra de tareas, el menú y la ventana.
 
 **Menos ruido**
-- **Inicio solo con lo tuyo.** Arranca en *Música*, sin barra de filtros, y en modo lista blanca: solo los accesos rápidos de tu biblioteca, tus playlists, tus artistas favoritos, lo escuchado hace poco y las novedades de los artistas que escuchas. Recomendaciones, éxitos, moods, "Made For", podcasts y promos fuera, incluidos los bloques nuevos que Spotify vaya añadiendo.
+- **Tu biblioteca es la pantalla principal.** Spotify arranca con la biblioteca desplegada a pantalla completa y la casa vuelve a ella; al elegir algo se recoge sola y lo abre.
+- **Botón ✦ Novedades** junto a la casa: solo *New releases for you*, tus artistas favoritos y lo escuchado hace poco (lista blanca). Recomendaciones, éxitos, moods, "Made For", podcasts y promos fuera, incluidos los bloques nuevos que Spotify vaya añadiendo.
 - **Se quedan** tus accesos rápidos, "Recommended for today", tus artistas favoritos, tus playlists, tus mixes ("Made For…") y las novedades de artistas que escuchas.
 - **Anuncios visuales y promos ocultos:** el anuncio grande de Inicio, los del panel derecho, encuestas, promos de conciertos y botones de Premium y "descargar la app".
 - **Fuera botones que sobran:** novedades (la campana), actividad de amigos, explorar y la lista de primeros pasos. En el panel derecho se quita "Related music videos".
@@ -123,7 +124,7 @@ Quita el tema, el servicio y la regla de ventana. También devuelve los iconos o
 |---|---|
 | `theme/Cristal/color.ini` | Paleta de Spotify original |
 | `theme/Cristal/user.css` | Cristal, fondo, bordes, ocultar anuncios y ruido, estilo de la barra de título |
-| `theme/Cristal/theme.js` | Portada de fondo, Inicio solo música, barra de título, doble clic, arrastre y bordes para redimensionar |
+| `theme/Cristal/theme.js` | Portada de fondo, biblioteca como pantalla principal, botón Novedades, barra de título, doble clic, arrastre y bordes para redimensionar |
 | `window/cristal-window.py` | Servicio local: pide a KWin, con un script de un solo uso, que minimice, maximice, cierre, mueva o redimensione la ventana de Spotify |
 | `window/spicetify-cristal-window.service` | Servicio de usuario de systemd que arranca con tu sesión |
 | `icon/build-icon.py` | Genera el icono cromado desde el SVG oficial de Spotify (cairo) y lo instala, guardando copia de los originales |

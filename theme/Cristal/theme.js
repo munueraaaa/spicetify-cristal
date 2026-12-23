@@ -211,19 +211,17 @@ const CRISTAL_WINDOW_PORT = 47811;
   homeToMusic(H.location);
 
   const HIDE_CHIPS = /^(podcasts?|audiobooks?|audiolibros?|podcasts y programas)$/i;
-  // Inicio en modo LISTA BLANCA: solo lo tuyo. Se quedan los accesos rápidos
-  // de arriba (tu biblioteca), tus playlists, tus artistas favoritos, lo
-  // escuchado hace poco y las novedades de los artistas que escuchas. Todo lo
-  // demás (recomendaciones, éxitos, moods, "Made For", lo que Spotify añada
-  // mañana) se oculta sin tener que conocer su nombre.
+  // «Novedades» (la ruta de Inicio) en modo LISTA BLANCA: novedades de tus
+  // artistas, tus artistas favoritos y lo escuchado hace poco. Tus playlists y
+  // los accesos rápidos no salen aquí: están en la biblioteca, que es la
+  // pantalla principal. Todo lo demás (recomendaciones, éxitos, moods,
+  // "Made For", lo que Spotify añada mañana) se oculta sin conocer su nombre.
   const KEEP_SHELVES = new RegExp([
     "new releases", "novedades", "nuevos lanzamientos", "lanzamientos para ti",
-    "your playlists", "tus playlists", "tus listas",
     "your favorite artists", "tus artistas favoritos",
     "recently played", "escuchado recientemente", "reproducido recientemente",
     "jump back in", "vuelve a escuchar",
   ].join("|"), "i");
-  const SHORTCUTS = "[class*=homeShortcutsGrid], [data-testid=home-shortcuts]";
   const AD = "[data-testid=home-ads-container], [data-testid=embedded-ad], [data-testid=ad-companion-card], [data-testid*=sponsored], [data-testid=concert-promo]";
   const PROMO = AD + ", [data-testid=big-card-toggle-preview-button]";
 
@@ -235,8 +233,7 @@ const CRISTAL_WINDOW_PORT = 47811;
     let hide = !!sec.querySelector(AD); // anuncios: en cualquier página
     if (!hide && isHome(H.location)) {
       const title = (sec.getAttribute("aria-label") || "") + " " + (sec.querySelector("h2")?.textContent || "");
-      const keep = !!sec.querySelector(SHORTCUTS) || KEEP_SHELVES.test(title.trim());
-      hide = !keep || !!sec.querySelector(PROMO);
+      hide = !KEEP_SHELVES.test(title.trim()) || !!sec.querySelector(PROMO);
     }
     if (hide !== sec.classList.contains("cristal-hidden")) sec.classList.toggle("cristal-hidden", hide);
   }
@@ -268,6 +265,7 @@ const CRISTAL_WINDOW_PORT = 47811;
     }
     secs.forEach(classifySection);
     // React puede recrear la barra superior: volver a engancharle doble clic/arrastre
+    if (!document.getElementById("cristal-news")) ensureNewsButton?.();
     if (titlebarOn && (!nav || !nav.isConnected)) {
       nav = document.querySelector(".Root__globalNav");
       windowZone(nav, navEmpty);
@@ -277,4 +275,59 @@ const CRISTAL_WINDOW_PORT = 47811;
   }).observe(document.body, { childList: true, subtree: true });
   H.listen(() => requestAnimationFrame(fullPass)); // al cambiar de página, repasar lo visible
   fullPass();
+
+  // ── Pantalla principal: tu biblioteca ──
+  // Al abrir Spotify y al pulsar la casa se despliega la biblioteca a pantalla
+  // completa (el modo "expandido" de Spotify). Al elegir algo, Spotify la
+  // recoge solo y lo abre. Las novedades van en su propio botón, junto a la casa.
+  const html = document.documentElement;
+  const libraryOpen = () => html.hasAttribute("data-cinema-library-postenter") || html.hasAttribute("data-cinema-library-duringenter");
+  const EXPAND = /^(expand|expandir|ampliar|abrir) (your library|tu biblioteca)/i;
+  const OPEN_SIDEBAR = /^(open|abrir) (your library|tu biblioteca)$/i;
+  const navButton = (rx) => [...document.querySelectorAll(".Root__nav-bar button[aria-label], .Root__nav-bar [role=button][aria-label]")]
+    .find((b) => rx.test(b.getAttribute("aria-label").trim()));
+  function openLibrary() {
+    if (libraryOpen()) return true;
+    const exp = navButton(EXPAND);
+    if (exp) { exp.click(); return true; }
+    const side = navButton(OPEN_SIDEBAR); // barra lateral recogida a iconos: primero abrirla
+    if (side) { side.click(); setTimeout(() => navButton(EXPAND)?.click(), 250); return true; }
+    return false;
+  }
+  const HOME_BTN = ".Root__globalNav [aria-label=Home], .Root__globalNav [aria-label=Inicio]";
+  window.addEventListener("click", (e) => {
+    if (!e.target.closest || !e.target.closest(HOME_BTN)) return;
+    if (openLibrary()) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  // al arrancar, en cuanto la biblioteca está montada
+  (function startOnLibrary(tries) {
+    if (openLibrary() || tries > 60) return;
+    setTimeout(() => startOnLibrary(tries + 1), 250);
+  })(0);
+
+  const NEWS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" class="e-10451-icon" style="--encore-icon-height: var(--encore-graphic-size-decorative-base); --encore-icon-width: var(--encore-graphic-size-decorative-base);" fill="currentColor"><path d="M10 2.5l1.7 5.1 5.1 1.7-5.1 1.7L10 16.1l-1.7-5.1-5.1-1.7 5.1-1.7zM18 13l.9 2.6 2.6.9-2.6.9L18 20l-.9-2.6-2.6-.9 2.6-.9z"/></svg>';
+  function ensureNewsButton() {
+    const home = document.querySelector(HOME_BTN);
+    if (!home || document.getElementById("cristal-news")) return;
+    const b = home.cloneNode(false);
+    b.id = "cristal-news";
+    b.classList.remove("main-globalNav-navLinkActive");
+    b.setAttribute("aria-label", "Novedades de tus artistas"); // ("Novedades" a secas es la campana de Spotify, que el tema oculta)
+    b.title = "Novedades";
+    b.innerHTML = '<span aria-hidden="true" class="e-10451-button__icon-wrapper">' + NEWS_ICON + "</span>";
+    b.addEventListener("click", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (libraryOpen()) navButton(/^(minimize|minimizar|reducir|cerrar|collapse) (your library|tu biblioteca)/i)?.click();
+      H.push(MUSIC_HOME);
+    });
+    home.after(b);
+    markNews();
+  }
+  function markNews() {
+    const b = document.getElementById("cristal-news");
+    if (b) b.classList.toggle("main-globalNav-navLinkActive", isHome(H.location) && !libraryOpen());
+  }
+  H.listen(markNews);
+  new MutationObserver(markNews).observe(html, { attributes: true, attributeFilter: ["data-cinema-library-postenter", "data-cinema-library-postexit"] });
+  ensureNewsButton();
 })();

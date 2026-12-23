@@ -271,3 +271,13 @@ html.cristal-resizing .Root__main-view .main-view-container {
   #cristal-titlebar .ct-btns button:hover,
   #cristal-titlebar .ct-btns button:active { transform: none; }
 }
+
+/* ── Biblioteca expandida ──
+   Spotify estira la biblioteca POR ENCIMA de la vista principal, que sigue
+   debajo. Con los paneles translúcidos del tema se transparentaba: se oculta
+   mientras la biblioteca está desplegada. */
+html[data-cinema-library-duringenter] .Root__main-view,
+html[data-cinema-library-postenter] .Root__main-view { visibility: hidden; }
+
+/* botón «Novedades» junto a la casa */
+#cristal-news { margin-left: 8px; }
