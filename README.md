@@ -29,7 +29,7 @@ Hecho para Linux con KDE Plasma (funciona también fuera de KDE, sin la barra de
 **Barra de título propia (KDE Plasma)**
 - Sustituye la barra de la ventana, que en Linux pone **"Spotify Free"** y no se puede cambiar.
 - En su lugar va un texto cromado, por defecto **`follow the m3tk0d`** (se cambia con `--titulo`), y tres botones grises: minimizar, maximizar y cerrar.
-- Funciona como una ventana normal: **doble clic** maximiza o restaura, también en los huecos vacíos de la barra de Spotify, y **arrastrar** mueve la ventana.
+- Funciona como una ventana normal: **doble clic** maximiza o restaura, también en los huecos vacíos de la barra de Spotify; **arrastrar** mueve la ventana (y si está maximizada, la restaura bajo el cursor); y los **bordes y esquinas se estiran** para cambiar el tamaño.
 
 ## Lo que NO hace (para que no haya sorpresas)
 
@@ -41,7 +41,7 @@ Hecho para Linux con KDE Plasma (funciona también fuera de KDE, sin la barra de
 
 - **Cliente oficial + Spicetify, y no un cliente no oficial.** Se descartaron clientes de terceros que descifran el audio por su cuenta, por ejemplo emulando *PlayPlay*, el sistema de claves de Spotify. Spotify persigue esa vía con avisos DMCA y bloqueos, y la cuenta queda en riesgo. Spicetify solo modifica la interfaz del cliente oficial.
 - Los scripts de instalación de Spicetify y Marketplace se leyeron antes de ejecutarlos. El CLI se instaló desde las releases oficiales de GitHub.
-- **El servicio de la barra de título** escucha solo en `127.0.0.1` y exige un token aleatorio de 128 bits (en `~/.config/spicetify-cristal/token`, con permisos 600). Solo sabe hacer cuatro cosas con la ventana de Spotify: minimizar, maximizar, cerrar y mover.
+- **El servicio de la barra de título** escucha solo en `127.0.0.1` y exige un token aleatorio de 128 bits (en `~/.config/spicetify-cristal/token`, con permisos 600). Solo actúa sobre la ventana de Spotify: minimizar, maximizar, cerrar, mover y redimensionar.
 - **No se distribuye el logo de Spotify.** `build-icon.py` lo genera en tu PC a partir del icono oficial que ya tienes instalado.
 - **Probado en** Ubuntu 26.04, KDE Plasma 6 (Wayland), Spotify 1.2.95 (Flatpak) y Spicetify 2.46.7, con Spotify en Wayland nativo y en XWayland. También se probaron la instalación, la reinstalación (las copias de los iconos originales se conservan) y la desinstalación (todo vuelve a como estaba, sin tocar otras reglas de ventana).
 
@@ -123,8 +123,8 @@ Quita el tema, el servicio y la regla de ventana. También devuelve los iconos o
 |---|---|
 | `theme/Cristal/color.ini` | Paleta de Spotify original |
 | `theme/Cristal/user.css` | Cristal, fondo, bordes, ocultar anuncios y ruido, estilo de la barra de título |
-| `theme/Cristal/theme.js` | Portada de fondo, Inicio solo música, barra de título, doble clic y arrastre |
-| `window/cristal-window.py` | Servicio local: pide a KWin, con un script de un solo uso, que minimice, maximice, cierre o mueva la ventana de Spotify |
+| `theme/Cristal/theme.js` | Portada de fondo, Inicio solo música, barra de título, doble clic, arrastre y bordes para redimensionar |
+| `window/cristal-window.py` | Servicio local: pide a KWin, con un script de un solo uso, que minimice, maximice, cierre, mueva o redimensione la ventana de Spotify |
 | `window/spicetify-cristal-window.service` | Servicio de usuario de systemd que arranca con tu sesión |
 | `icon/build-icon.py` | Genera el icono cromado desde el SVG oficial de Spotify (cairo) y lo instala, guardando copia de los originales |
 | `install.sh` · `uninstall.sh` · `reapply.sh` | Instalar, quitar y volver a aplicar tras una actualización |
@@ -133,10 +133,11 @@ Detalles útiles:
 - El texto de la barra de KWin ("Spotify Free") lo pone Spotify por dentro y no se puede renombrar. Por eso hay una regla de ventana (*Spotify sin barra de KWin (Spicetify Cristal)*) que quita la barra solo a Spotify, y el tema dibuja una dentro de la app.
 - Spotify bloquea el `fetch()` a localhost desde la app, pero las peticiones de imagen sí llegan: los botones llaman al servicio con `new Image().src`.
 - El arrastre empieza solo cuando el ratón se ha movido unos píxeles con el botón pulsado. Si empezara al pulsar, el segundo clic se perdería y el doble clic no funcionaría.
+- Sin marco de KWin no hay bordes para estirar. El tema pone franjas invisibles de 5 px en los bordes (12 px en las esquinas). Al pulsarlas, el servicio carga un script de KWin que sigue la posición real del cursor (`workspace.cursorPosChanged`) y ajusta el tamaño hasta que sueltas. Mover desde el título funciona igual.
 
 ## Problemas conocidos
 
-- Si arrastrar la ventana desde la barra falla en tu sistema, **Meta + arrastrar** desde cualquier parte la mueve siempre.
+- Si arrastrar o estirar falla en tu sistema, los atajos de KDE funcionan siempre: **Meta + arrastrar** mueve y **Meta + clic derecho + arrastrar** redimensiona.
 - Spotify cambia sus clases internas de vez en cuando. Si tras una actualización reaparece algún anuncio o bloque, abre un *issue* con una captura.
 - Los bloques de Inicio se filtran por su título, en inglés y español.
 
@@ -157,7 +158,7 @@ Proyecto independiente, **sin relación con Spotify AB**. Spotify y su logo son 
 - a blurred cover-art backdrop behind translucent glass panels with defined edges;
 - a music-only Home: no podcasts, audiobooks or filler shelves, and visual ads and promos hidden;
 - a chrome version of the Spotify icon, generated locally from your installed icon and never redistributed;
-- an optional custom title bar replacing "Spotify Free", with your own text plus minimize, maximize and close buttons, double-click to maximize and drag to move.
+- an optional custom title bar replacing "Spotify Free", with your own text plus minimize, maximize and close buttons, double-click to maximize, drag to move and resizable edges.
 
 It does **not** block audio ads and does not touch DRM. Install with `./install.sh` (options: `--titulo "text"`, `--sin-barra`, `--sin-icono`), remove with `./uninstall.sh`, and run `~/.local/share/spicetify-cristal/reapply.sh` after Spotify updates. Not affiliated with Spotify AB.
 

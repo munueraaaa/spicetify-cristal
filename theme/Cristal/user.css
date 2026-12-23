@@ -234,3 +234,14 @@ html.cristal-has-titlebar .Root__top-container {
     inset 0 1px 0 rgba(255,255,255,.12),
     0 6px 18px rgba(0,0,0,.28) !important;
 }
+
+/* ── Bordes para redimensionar (con la barra de título propia) ── */
+#cristal-resize > div { position: fixed; z-index: 10001; }
+#cristal-resize .cr-n  { top: 0; left: 12px; right: 12px; height: 5px; cursor: ns-resize; }
+#cristal-resize .cr-s  { bottom: 0; left: 12px; right: 12px; height: 5px; cursor: ns-resize; }
+#cristal-resize .cr-e  { right: 0; top: 12px; bottom: 12px; width: 5px; cursor: ew-resize; }
+#cristal-resize .cr-w  { left: 0; top: 12px; bottom: 12px; width: 5px; cursor: ew-resize; }
+#cristal-resize .cr-ne { top: 0; right: 0; width: 12px; height: 12px; cursor: nesw-resize; }
+#cristal-resize .cr-sw { bottom: 0; left: 0; width: 12px; height: 12px; cursor: nesw-resize; }
+#cristal-resize .cr-nw { top: 0; left: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+#cristal-resize .cr-se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: nwse-resize; }

@@ -4,7 +4,7 @@
 //  · Portada de la canción difuminada detrás de toda la app.
 //  · Inicio solo con música (fuera podcasts, audiolibros, relleno y promos).
 //  · Barra de título propia (KDE Plasma): texto, minimizar / maximizar / cerrar,
-//    doble clic para maximizar y arrastrar para mover.
+//    doble clic para maximizar, arrastrar para mover y bordes para redimensionar.
 
 // Texto de la barra de título. Cámbialo por el tuyo.
 const CRISTAL_TITLE = "follow the m3tk0d";
@@ -84,14 +84,38 @@ const CRISTAL_WINDOW_PORT = 47811;
   const navEmpty = (t) => !t.closest(INTERACTIVE) && !t.closest(".main-globalNav-searchContainer, .main-globalNav-contentRight > *");
 
   if (titlebarOn) {
+    // mover / redimensionar: KWin sigue al cursor hasta que se suelta el ratón
+    let session = false;
+    const startSession = (a) => { session = true; win(a); };
+    const endSession = () => { if (session) { session = false; win("end"); } };
     window.addEventListener("mousemove", (e) => {
       if (!dragStart || !(e.buttons & 1)) { dragStart = null; return; }
       if (Math.abs(e.screenX - dragStart[0]) + Math.abs(e.screenY - dragStart[1]) > 5) {
         dragStart = null;
-        win("move");
+        startSession("move");
       }
     }, true);
-    window.addEventListener("mouseup", () => { dragStart = null; }, true);
+    window.addEventListener("mouseup", () => { dragStart = null; endSession(); }, true);
+    window.addEventListener("blur", endSession);
+
+    // bordes y esquinas para redimensionar (la ventana no tiene marco de KWin)
+    if (!document.getElementById("cristal-resize")) {
+      const rz = document.createElement("div");
+      rz.id = "cristal-resize";
+      for (const edge of ["n", "s", "e", "w", "ne", "nw", "se", "sw"]) {
+        const h = document.createElement("div");
+        h.className = "cr-" + edge;
+        h.addEventListener("mousedown", (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          startSession("resize-" + edge);
+        });
+        h.addEventListener("dblclick", (e) => { e.preventDefault(); e.stopPropagation(); });
+        rz.appendChild(h);
+      }
+      document.body.appendChild(rz);
+    }
 
     if (!document.getElementById("cristal-titlebar")) {
       const bar = document.createElement("div");

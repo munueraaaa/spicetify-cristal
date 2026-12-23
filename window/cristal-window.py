@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
 """Servicio local para la barra de título del tema Cristal (KDE Plasma).
 
-El tema dibuja su propia barra dentro de Spotify; sus botones, el doble clic
-y el arrastre piden aquí (http://127.0.0.1:47811/<token>/<acción>) que KWin
-minimice, maximice, cierre o empiece a mover la ventana de Spotify.
+El tema quita la barra de KWin a Spotify y dibuja la suya. Sus botones, el
+doble clic, el arrastre y los bordes piden aquí
+(http://127.0.0.1:47811/<token>/<acción>) que KWin actúe sobre la ventana:
+
+  min · max · close           minimizar / maximizar-restaurar / cerrar
+  move                        empezar a mover (sigue al ratón)
+  resize-n|s|e|w|ne|nw|se|sw  empezar a redimensionar desde ese borde
+  end                         soltar (fin de mover / redimensionar)
+
+Mover y redimensionar cargan un script de KWin que sigue la posición real del
+cursor (workspace.cursorPosChanged) hasta que llega "end" al soltar el ratón.
 
 Seguridad: solo escucha en 127.0.0.1, exige un token aleatorio (generado por
-install.sh) y solo sabe hacer esas cuatro acciones sobre la ventana de Spotify.
+install.sh) y solo actúa sobre la ventana de Spotify.
 """
 import http.server
 import itertools
@@ -19,29 +27,70 @@ PORT = int(os.environ.get("CRISTAL_WINDOW_PORT", "47811"))
 TOKEN_FILE = os.path.expanduser("~/.config/spicetify-cristal/token")
 TOKEN = open(TOKEN_FILE).read().strip()
 WINDOW_CLASS = "spotify"
+EDGES = ("n", "s", "e", "w", "ne", "nw", "se", "sw")
 SLOTS = {
     "min": "slotWindowMinimize",
     "max": "slotWindowMaximize",
     "close": "slotWindowClose",
-    "move": "slotWindowMove",
 }
-# Script de KWin de un solo uso: activa la ventana de Spotify y lanza la acción.
-# (Los atajos globales "Window ..." actúan sobre la ventana activa, que puede no
-# ser Spotify; así se apunta siempre a la correcta.)
-KWIN_SCRIPT = """
+SESSIONS = {"move"} | {f"resize-{e}" for e in EDGES}
+ACTIONS = set(SLOTS) | SESSIONS | {"end"}
+
+FIND = """
+let win = null;
 for (const w of workspace.windowList()) {
   // Wayland: "spotify"; XWayland: "Spotify"
-  if (String(w.resourceClass).toLowerCase() === "%(cls)s" && w.normalWindow) {
-    if (w.minimized && "%(slot)s" !== "slotWindowMinimize") w.minimized = false;
-    workspace.activeWindow = w;
-    workspace.%(slot)s();
-    break;
+  if (String(w.resourceClass).toLowerCase() === "%(cls)s" && w.normalWindow) { win = w; break; }
+}
+"""
+# Acción puntual. (Los atajos globales "Window ..." actúan sobre la ventana
+# activa, que puede no ser Spotify; así se apunta siempre a la correcta.)
+SLOT_SCRIPT = FIND + """
+if (win) {
+  if (win.minimized && "%(slot)s" !== "slotWindowMinimize") win.minimized = false;
+  workspace.activeWindow = win;
+  workspace.%(slot)s();
+}
+"""
+# Sesión de mover / redimensionar: sigue al cursor hasta que se descarga.
+SESSION_SCRIPT = FIND + """
+if (win) {
+  const mode = "%(mode)s";
+  const edge = "%(edge)s";
+  const c0 = workspace.cursorPos;
+  let g = win.frameGeometry;
+  if (mode === "move" && win.maximizeMode !== 0) {
+    // arrastrar una ventana maximizada la restaura bajo el cursor
+    const rx = (c0.x - g.x) / g.width;
+    win.setMaximize(false, false);
+    g = win.frameGeometry;
+    win.frameGeometry = { x: Math.round(c0.x - rx * g.width), y: c0.y - 20, width: g.width, height: g.height };
+    g = win.frameGeometry;
   }
+  const s = { x: g.x, y: g.y, width: g.width, height: g.height };
+  const minW = Math.max(win.minSize.width || 0, 400);
+  const minH = Math.max(win.minSize.height || 0, 300);
+  workspace.activeWindow = win;
+  workspace.cursorPosChanged.connect(function () {
+    const c = workspace.cursorPos;
+    const dx = c.x - c0.x, dy = c.y - c0.y;
+    let x = s.x, y = s.y, width = s.width, height = s.height;
+    if (mode === "move") {
+      x += dx; y += dy;
+    } else {
+      if (edge.indexOf("e") >= 0) width = Math.max(minW, s.width + dx);
+      if (edge.indexOf("s") >= 0) height = Math.max(minH, s.height + dy);
+      if (edge.indexOf("w") >= 0) { width = Math.max(minW, s.width - dx); x = s.x + s.width - width; }
+      if (edge.indexOf("n") >= 0) { height = Math.max(minH, s.height - dy); y = s.y + s.height - height; }
+    }
+    win.frameGeometry = { x: x, y: y, width: width, height: height };
+  });
 }
 """
 counter = itertools.count()
 lock = threading.Lock()
 TMP = tempfile.mkdtemp(prefix="spicetify-cristal-")
+session = {"name": None, "path": None, "timer": None}
 
 
 def qdbus(*args: str) -> str:
@@ -49,29 +98,55 @@ def qdbus(*args: str) -> str:
                           capture_output=True, text=True, timeout=5).stdout.strip()
 
 
-def cleanup(name: str, path: str) -> None:
+def unload(name: str, path: str) -> None:
     qdbus("/Scripting", "org.kde.kwin.Scripting.unloadScript", name)
-    if os.path.exists(path):
+    if path and os.path.exists(path):
         os.remove(path)
+
+
+def load(code: str, tag: str):
+    n = next(counter)
+    path = f"{TMP}/{tag}-{n}.js"
+    with open(path, "w") as f:
+        f.write(code)
+    name = f"spicetifycristal{os.getpid()}x{n}"
+    sid = qdbus("/Scripting", "org.kde.kwin.Scripting.loadScript", path, name)
+    if sid.lstrip("-").isdigit() and int(sid) >= 0:
+        qdbus(f"/Scripting/Script{sid}", "org.kde.kwin.Script.run")
+    return name, path
+
+
+def end_session() -> None:
+    if session["timer"]:
+        session["timer"].cancel()
+    if session["name"]:
+        unload(session["name"], session["path"])
+    session.update(name=None, path=None, timer=None)
 
 
 def kwin(action: str) -> None:
     with lock:
-        n = next(counter)
-        path = f"{TMP}/{action}-{n}.js"
-        with open(path, "w") as f:
-            f.write(KWIN_SCRIPT % {"cls": WINDOW_CLASS, "slot": SLOTS[action]})
-        name = f"spicetifycristal{os.getpid()}x{n}"
-        sid = qdbus("/Scripting", "org.kde.kwin.Scripting.loadScript", path, name)
-        if sid.lstrip("-").isdigit() and int(sid) >= 0:
-            qdbus(f"/Scripting/Script{sid}", "org.kde.kwin.Script.run")
-        threading.Timer(1.0, cleanup, args=(name, path)).start()
+        if action == "end":
+            end_session()
+        elif action in SLOTS:
+            end_session()
+            name, path = load(SLOT_SCRIPT % {"cls": WINDOW_CLASS, "slot": SLOTS[action]}, action)
+            threading.Timer(1.0, unload, args=(name, path)).start()
+        elif action in SESSIONS:
+            end_session()
+            mode, _, edge = action.partition("-")
+            name, path = load(SESSION_SCRIPT % {"cls": WINDOW_CLASS, "mode": mode, "edge": edge}, action)
+            # por si nunca llega "end" (p. ej. Spotify se cierra a mitad)
+            t = threading.Timer(30.0, lambda: kwin("end"))
+            t.daemon = True
+            t.start()
+            session.update(name=name, path=path, timer=t)
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         parts = self.path.split("?")[0].strip("/").split("/")
-        ok = len(parts) == 2 and parts[0] == TOKEN and parts[1] in SLOTS
+        ok = len(parts) == 2 and parts[0] == TOKEN and parts[1] in ACTIONS
         self.send_response(204 if ok else 404)
         self.end_headers()
         if ok:
