@@ -126,7 +126,7 @@ a[href*="/premium"] {
   display: none !important;
 }
 
-/* chips de Inicio: solo Todo / Música (los oculta theme.js por texto) */
+/* lo que oculta theme.js (chips de podcasts, estanterías de relleno, secciones con anuncios) */
 .cristal-hidden { display: none !important; }
 
 /* scrollbars discretas */
@@ -146,10 +146,7 @@ a[href*="/premium"] {
 [data-testid="video-takeover-link"],
 [data-testid="upsell-download-app-button"],
 .main-leaderboardComponent-container,
-.desktoproutes-homepage-takeover-ad-hptoComponent-parentContainer,
-section:has(> * [data-testid="home-ads-container"]),
-section:has([data-testid="embedded-ad"]),
-.main-nowPlayingView-section:has([data-testid="ad-companion-card"]) {
+.desktoproutes-homepage-takeover-ad-hptoComponent-parentContainer {
   display: none !important;
 }
 
@@ -214,10 +211,17 @@ html.cristal-has-titlebar .Root__top-container {
   box-shadow: inset 0 0 0 .5px rgba(0,0,0,.5), 0 1px 2px rgba(0,0,0,.5);
   opacity: .75;
   cursor: pointer;
-  transition: opacity .15s, transform .15s;
+  outline: none;
+  transition: opacity .12s cubic-bezier(.2, 0, 0, 1), transform .12s cubic-bezier(.2, 0, 0, 1);
 }
-#cristal-titlebar:hover .ct-btns button { color: #1b1c1e; }
+#cristal-titlebar:hover .ct-btns button,
+#cristal-titlebar .ct-btns button:focus-visible { color: #1b1c1e; }
 #cristal-titlebar .ct-btns button:hover { opacity: 1; transform: scale(1.12); }
+#cristal-titlebar .ct-btns button:active { opacity: 1; transform: scale(.92); transition-duration: .05s; }
+#cristal-titlebar .ct-btns button:focus-visible {
+  opacity: 1;
+  box-shadow: 0 0 0 2px rgba(0,0,0,.6), 0 0 0 3.5px rgba(255,255,255,.9);
+}
 
 /* ── Bordes definidos ── */
 /* marco de la ventana: filo claro por fuera + línea oscura por dentro */
@@ -259,3 +263,11 @@ html.cristal-resizing .Root__main-view .main-view-container {
 #cristal-resize .cr-sw { bottom: 0; left: 0; width: 12px; height: 12px; cursor: nesw-resize; }
 #cristal-resize .cr-nw { top: 0; left: 0; width: 12px; height: 12px; cursor: nwse-resize; }
 #cristal-resize .cr-se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+
+/* ── Movimiento reducido (ajuste de accesibilidad del sistema) ── */
+@media (prefers-reduced-motion: reduce) {
+  #cristal-bg canvas,
+  #cristal-titlebar .ct-btns button { transition: none !important; }
+  #cristal-titlebar .ct-btns button:hover,
+  #cristal-titlebar .ct-btns button:active { transform: none; }
+}

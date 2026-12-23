@@ -139,7 +139,8 @@ Detalles útiles:
 
 - Si arrastrar o estirar falla en tu sistema, los atajos de KDE funcionan siempre: **Meta + arrastrar** mueve y **Meta + clic derecho + arrastrar** redimensiona.
 - Spotify cambia sus clases internas de vez en cuando. Si tras una actualización reaparece algún anuncio o bloque, abre un *issue* con una captura.
-- Los bloques de Inicio se filtran por su título, en inglés y español.
+- Los bloques de Inicio se filtran por su título, en inglés y español. Inicio abre directamente el feed *Música* y los bloques se clasifican antes de pintarse, así que no hay parpadeo ni saltos de contenido. Las reglas CSS con `:has()` (caras de evaluar) se sustituyeron por una clase que pone theme.js.
+- Rendimiento medido con el protocolo de DevTools (scroll, reposo, clics, 45 navegaciones). En reposo el tema no hace trabajo: no hay temporizadores permanentes. Con el tema el scroll recalcula menos estilos que Spotify sin él (46 frente a 84 ms en 4 s de scroll por Inicio).
 
 ## Créditos
 
