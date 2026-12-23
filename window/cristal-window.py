@@ -73,25 +73,38 @@ if (win) {
   const minW = Math.max(win.minSize.width || 0, 400);
   const minH = Math.max(win.minSize.height || 0, 300);
   workspace.activeWindow = win;
+  // Al ritmo del cliente: no se pide un tamaño nuevo hasta que Spotify ha pintado
+  // el anterior (frameGeometryChanged). Si no, se acumulan peticiones, Spotify va
+  // por detrás y se ven fotogramas cortados. Mover es instantáneo: va directo.
+  let busy = false, sentAt = 0, pending = null;
+  function apply(g) { busy = true; sentAt = Date.now(); win.frameGeometry = g; }
+  win.frameGeometryChanged.connect(function () {
+    busy = false;
+    if (pending) { const g = pending; pending = null; apply(g); }
+  });
   workspace.cursorPosChanged.connect(function () {
     const c = workspace.cursorPos;
     const dx = c.x - c0.x, dy = c.y - c0.y;
     let x = s.x, y = s.y, width = s.width, height = s.height;
     if (mode === "move") {
-      x += dx; y += dy;
-    } else {
-      if (edge.indexOf("e") >= 0) width = Math.max(minW, s.width + dx);
-      if (edge.indexOf("s") >= 0) height = Math.max(minH, s.height + dy);
-      if (edge.indexOf("w") >= 0) { width = Math.max(minW, s.width - dx); x = s.x + s.width - width; }
-      if (edge.indexOf("n") >= 0) { height = Math.max(minH, s.height - dy); y = s.y + s.height - height; }
+      win.frameGeometry = { x: s.x + dx, y: s.y + dy, width: s.width, height: s.height };
+      return;
     }
-    win.frameGeometry = { x: x, y: y, width: width, height: height };
+    if (edge.indexOf("e") >= 0) width = Math.max(minW, s.width + dx);
+    if (edge.indexOf("s") >= 0) height = Math.max(minH, s.height + dy);
+    if (edge.indexOf("w") >= 0) { width = Math.max(minW, s.width - dx); x = s.x + s.width - width; }
+    if (edge.indexOf("n") >= 0) { height = Math.max(minH, s.height - dy); y = s.y + s.height - height; }
+    const g = { x: x, y: y, width: width, height: height };
+    if (!busy || Date.now() - sentAt > 120) { pending = null; apply(g); } else pending = g;
   });
 }
 """
 counter = itertools.count()
 lock = threading.Lock()
-TMP = tempfile.mkdtemp(prefix="spicetify-cristal-")
+TMP = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir(), "spicetify-cristal")
+os.makedirs(TMP, exist_ok=True)
+for _f in os.listdir(TMP):
+    os.remove(os.path.join(TMP, _f))
 session = {"name": None, "path": None, "timer": None}
 
 
@@ -129,7 +142,14 @@ def end_session() -> None:
 def kwin(action: str) -> None:
     with lock:
         if action == "end":
-            end_session()
+            # deja que se aplique el último tamaño pendiente antes de descargar
+            cur = session["name"]
+            t = threading.Timer(0.25, lambda: kwin("_unload:" + str(cur)))
+            t.daemon = True
+            t.start()
+        elif action.startswith("_unload:"):
+            if session["name"] and action == "_unload:" + session["name"]:
+                end_session()  # (si ya empezó otra sesión, no se toca)
         elif action in SLOTS:
             end_session()
             name, path = load(SLOT_SCRIPT % {"cls": WINDOW_CLASS, "slot": SLOTS[action]}, action)

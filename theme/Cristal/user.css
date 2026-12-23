@@ -243,10 +243,13 @@ html.cristal-has-titlebar .Root__top-container {
 
 /* ── Bordes para redimensionar (con la barra de título propia) ── */
 /* durante el redimensionado el contenido congelado se recorta dentro de su panel */
-html.cristal-resizing .Root__main-view .main-view-container,
-html.cristal-resizing .Root__nav-bar .main-yourLibraryX-library,
-html.cristal-resizing .Root__right-sidebar-peek,
-html.cristal-resizing .Root__now-playing-bar { overflow: hidden !important; }
+/* el panel no depende de su contenido congelado: puede encoger y lo recorta */
+html.cristal-resizing .Root__main-view,
+html.cristal-resizing .Root__main-view .main-view-container {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  contain: strict;
+}
 #cristal-resize > div { position: fixed; z-index: 10001; }
 #cristal-resize .cr-n  { top: 0; left: 12px; right: 12px; height: 5px; cursor: ns-resize; }
 #cristal-resize .cr-s  { bottom: 0; left: 12px; right: 12px; height: 5px; cursor: ns-resize; }

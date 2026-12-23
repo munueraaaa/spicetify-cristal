@@ -99,12 +99,9 @@ const CRISTAL_WINDOW_PORT = 47811;
     // Mientras se redimensiona, el contenido de los paneles se congela a su tamaño
     // actual (contain: strict): Spotify no recoloca cientos de tarjetas en cada
     // paso y el borde sigue al ratón con fluidez. Al soltar se recoloca una vez.
-    const FREEZE = [
-      ".main-view-container__scroll-node > div:first-child",
-      ".main-yourLibraryX-libraryContainer",
-      ".Root__right-sidebar-peekContent",
-      ".main-nowPlayingBar-nowPlayingBar",
-    ];
+    // Solo la vista principal (es la que cuesta: ~45 ms por paso). Biblioteca,
+    // panel derecho y reproductor siguen vivos para que nada se corte.
+    const FREEZE = [".main-view-container__scroll-node > div:first-child"];
     let frozen = [];
     function freeze() {
       unfreeze();
@@ -114,8 +111,8 @@ const CRISTAL_WINDOW_PORT = 47811;
         frozen.push([el, el.style.cssText]);
         el.style.setProperty("width", r.width + "px", "important");
         el.style.setProperty("height", r.height + "px", "important");
-        el.style.setProperty("min-width", r.width + "px", "important");
         el.style.setProperty("max-width", r.width + "px", "important");
+        el.style.setProperty("min-width", r.width + "px", "important"); // si no, el flex lo encoge y recoloca
         el.style.setProperty("flex", "none", "important");
         el.style.setProperty("contain", "strict", "important");
       }

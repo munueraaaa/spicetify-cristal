@@ -133,7 +133,7 @@ Detalles útiles:
 - Spotify bloquea el `fetch()` a localhost desde la app, pero las peticiones de imagen sí llegan: los botones llaman al servicio con `new Image().src`.
 - El arrastre empieza solo cuando el ratón se ha movido unos píxeles con el botón pulsado. Si empezara al pulsar, el segundo clic se perdería y el doble clic no funcionaría.
 - Sin marco de KWin no hay bordes para estirar. El tema pone franjas invisibles de 5 px en los bordes (12 px en las esquinas). Al pulsarlas, el servicio carga un script de KWin que sigue la posición real del cursor (`workspace.cursorPosChanged`) y ajusta el tamaño hasta que sueltas. Mover desde el título funciona igual.
-- Para que estirar vaya fluido, mientras dura el gesto el contenido de cada panel se congela a su tamaño (`contain: strict`) y se recoloca una sola vez al soltar. El fondo se pinta una vez por canción en un canvas pequeño ya desenfocado, y los paneles no usan `backdrop-filter`. Medido estirando la ventana 300×180 px: Spotify pasó de pintar 22 tamaños intermedios (con 20 fotogramas de más de 50 ms) a pintar 72 de 75, sin fotogramas lentos.
+- Para que estirar vaya fluido: (1) el script de KWin va **al ritmo de Spotify** y no pide un tamaño nuevo hasta que ha pintado el anterior (`frameGeometryChanged`), así no se acumulan peticiones ni salen fotogramas cortados; (2) mientras dura el gesto, el contenido de la vista principal (lo que más cuesta recolocar) se congela con `contain: strict` y se recoloca una vez al soltar. La biblioteca, el panel derecho y el reproductor siguen vivos. (3) El fondo se pinta una vez por canción en un canvas pequeño ya desenfocado, y los paneles no usan `backdrop-filter`.
 
 ## Problemas conocidos
 
