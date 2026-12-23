@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Spicetify Cristal — desinstalador: deja Spotify, el escritorio y los iconos como estaban.
+set -uo pipefail
+
+DATA="$HOME/.local/share/spicetify-cristal"
+CONF="$HOME/.config/spicetify-cristal"
+BACKUP="$DATA/backup"
+UNIT="spicetify-cristal-window.service"
+RULE="spicetify-cristal"
+
+ok()   { printf '\033[32m✓\033[0m %s\n' "$*"; }
+
+SPICETIFY="$(command -v spicetify || true)"
+[ -z "$SPICETIFY" ] && [ -x "$HOME/.spicetify/spicetify" ] && SPICETIFY="$HOME/.spicetify/spicetify"
+
+# ── Spicetify: quitar el tema ──
+if [ -n "$SPICETIFY" ]; then
+  SPICETIFY_DIR="$(dirname "$("$SPICETIFY" -c)")"
+  if [ -d "$SPICETIFY_DIR/Themes/marketplace" ]; then NEXT=marketplace; else NEXT=SpicetifyDefault; fi
+  if [ "$("$SPICETIFY" config current_theme 2>/dev/null)" = "Cristal" ]; then
+    "$SPICETIFY" config current_theme "$NEXT" >/dev/null
+    "$SPICETIFY" apply >/dev/null 2>&1 || true
+  fi
+  rm -rf "$SPICETIFY_DIR/Themes/Cristal"
+  ok "Tema quitado (tema activo: $NEXT)"
+fi
+
+# ── Barra de título ──
+if systemctl --user list-unit-files "$UNIT" >/dev/null 2>&1; then
+  systemctl --user disable --now "$UNIT" >/dev/null 2>&1 || true
+  rm -f "$HOME/.config/systemd/user/$UNIT"
+  systemctl --user daemon-reload
+  ok "Servicio de ventana quitado"
+fi
+if command -v kwriteconfig6 >/dev/null; then
+  for k in Description noborder noborderrule wmclass wmclassmatch; do
+    kwriteconfig6 --file kwinrulesrc --group "$RULE" --key "$k" --delete
+  done
+  RULES="$(kreadconfig6 --file kwinrulesrc --group General --key rules 2>/dev/null | tr ',' '\n' | grep -vx "$RULE" | grep . | paste -sd, -)"
+  kwriteconfig6 --file kwinrulesrc --group General --key rules "$RULES"
+  kwriteconfig6 --file kwinrulesrc --group General --key count "$(echo "$RULES" | tr ',' '\n' | grep -c .)"
+  qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
+  ok "Regla de ventana quitada"
+fi
+
+# ── Iconos ──
+SP="$([ -n "$SPICETIFY" ] && "$SPICETIFY" config spotify_path 2>/dev/null || true)"
+if [ -d "$BACKUP/app-icons" ] && [ -n "$SP" ] && [ -d "$SP/icons" ]; then
+  cp -a "$BACKUP/app-icons/." "$SP/icons/"
+  ok "Icono de la ventana de Spotify restaurado"
+fi
+if [ -d "$BACKUP/icon-theme" ]; then
+  for tdir in "$BACKUP/icon-theme"/*; do
+    theme="$(basename "$tdir")"
+    dest="$HOME/.local/share/icons/$theme"
+    (cd "$tdir" && find . \( -type f -o -type l \) -print) | while read -r rel; do
+      rm -f "$dest/$rel"
+      mkdir -p "$(dirname "$dest/$rel")"
+      cp -a "$tdir/$rel" "$dest/$rel"
+    done
+    gtk-update-icon-cache -f -t "$dest" >/dev/null 2>&1 || true
+    ok "Tema de iconos «$theme» restaurado"
+  done
+fi
+find "$HOME/.local/share/icons/hicolor" \( -name 'spicetify-cristal.*' -o -name 'com.spotify.Client.png' \) -delete 2>/dev/null
+gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
+if [ -f "$BACKUP/desktop/com.spotify.Client.desktop" ]; then
+  cp -a "$BACKUP/desktop/com.spotify.Client.desktop" "$HOME/.local/share/applications/"
+else
+  rm -f "$HOME/.local/share/applications/com.spotify.Client.desktop"
+fi
+rm -f "$HOME/.cache/icon-cache.kcache"
+ok "Iconos y lanzador restaurados"
+
+rm -rf "$DATA" "$CONF"
+case "${XDG_CURRENT_DESKTOP:-}" in
+  *KDE*) systemctl --user restart plasma-plasmashell.service 2>/dev/null || true ;;
+esac
+ok "Desinstalado. Reinicia Spotify."

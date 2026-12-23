@@ -1,0 +1,167 @@
+// Cristal — tema de Spicetify: Spotify en cristal, centrado en la música.
+// https://github.com/munueraaaa/spicetify-cristal
+//
+//  · Portada de la canción difuminada detrás de toda la app.
+//  · Inicio solo con música (fuera podcasts, audiolibros, relleno y promos).
+//  · Barra de título propia (KDE Plasma): texto, minimizar / maximizar / cerrar,
+//    doble clic para maximizar y arrastrar para mover.
+
+// Texto de la barra de título. Cámbialo por el tuyo.
+const CRISTAL_TITLE = "follow the m3tk0d";
+// Lo rellena install.sh si instalas la barra de título (servicio local de ventana).
+const CRISTAL_WINDOW_TOKEN = "__CRISTAL_TOKEN__";
+const CRISTAL_WINDOW_PORT = 47811;
+
+(function cristal() {
+  if (!(window.Spicetify && Spicetify.Player && Spicetify.Platform && document.querySelector(".Root__top-container"))) {
+    setTimeout(cristal, 300);
+    return;
+  }
+
+  // ── Fondo con la portada actual ──
+  let bg = document.getElementById("cristal-bg");
+  if (!bg) {
+    bg = document.createElement("div");
+    bg.id = "cristal-bg";
+    document.body.prepend(bg);
+  }
+  const toUrl = (u) => (!u ? "" : u.startsWith("spotify:image:") ? "https://i.scdn.co/image/" + u.slice(14) : u);
+  let last = "";
+  function updateCover() {
+    const m = (Spicetify.Player.data && Spicetify.Player.data.item && Spicetify.Player.data.item.metadata) || {};
+    const url = toUrl(m.image_xlarge_url || m.image_large_url || m.image_url || m.image_small_url);
+    if (!url || url === last) return;
+    last = url;
+    const img = new Image();
+    img.onload = () => {
+      bg.classList.add("cristal-fade");
+      setTimeout(() => {
+        document.documentElement.style.setProperty("--cristal-cover", `url("${url}")`);
+        bg.classList.remove("cristal-fade");
+      }, 250);
+    };
+    img.src = url;
+  }
+  Spicetify.Player.addEventListener("songchange", updateCover);
+  setInterval(updateCover, 3000); // por si arranca sin evento
+  updateCover();
+
+  // ── Marco de la ventana (bordes definidos) ──
+  if (!document.getElementById("cristal-frame")) {
+    const fr = document.createElement("div");
+    fr.id = "cristal-frame";
+    document.body.appendChild(fr);
+  }
+
+  // ── Barra de título propia ──
+  // Spotify en Linux pone "Spotify Free/Premium" en la barra de la ventana y no
+  // se puede cambiar. install.sh quita la barra de KWin solo para Spotify y aquí
+  // se dibuja una nueva. Los botones hablan con un servicio local (127.0.0.1)
+  // que pide a KWin minimizar / maximizar / cerrar / mover.
+  const titlebarOn = !CRISTAL_WINDOW_TOKEN.startsWith("__");
+  const WIN = `http://127.0.0.1:${CRISTAL_WINDOW_PORT}/${CRISTAL_WINDOW_TOKEN}/`;
+  // fetch() a localhost lo bloquea Spotify; una petición de imagen sí llega.
+  const win = (a) => { const i = new Image(); i.src = WIN + a + "?" + Date.now(); };
+  const svg = (d) => `<svg viewBox="0 0 10 10" width="8" height="8"><path d="${d}" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>`;
+
+  // Arrastrar = mover (solo tras desplazar el ratón unos píxeles, para no
+  // romper el doble clic), doble clic = maximizar / restaurar.
+  const INTERACTIVE = "button, a, input, textarea, select, img, svg, [role=button], [role=search], [role=link], [role=checkbox], [contenteditable], form, [tabindex]:not([tabindex='-1'])";
+  let dragStart = null;
+  function windowZone(el, isEmpty) {
+    if (!titlebarOn || !el || el.dataset.cristalZone) return;
+    el.dataset.cristalZone = "1";
+    el.addEventListener("mousedown", (e) => {
+      if (e.button === 0 && e.detail === 1 && isEmpty(e.target)) dragStart = [e.screenX, e.screenY];
+    });
+    el.addEventListener("dblclick", (e) => {
+      if (!isEmpty(e.target)) return;
+      dragStart = null;
+      e.preventDefault();
+      win("max");
+    });
+  }
+  const navEmpty = (t) => !t.closest(INTERACTIVE) && !t.closest(".main-globalNav-searchContainer, .main-globalNav-contentRight > *");
+
+  if (titlebarOn) {
+    window.addEventListener("mousemove", (e) => {
+      if (!dragStart || !(e.buttons & 1)) { dragStart = null; return; }
+      if (Math.abs(e.screenX - dragStart[0]) + Math.abs(e.screenY - dragStart[1]) > 5) {
+        dragStart = null;
+        win("move");
+      }
+    }, true);
+    window.addEventListener("mouseup", () => { dragStart = null; }, true);
+
+    if (!document.getElementById("cristal-titlebar")) {
+      const bar = document.createElement("div");
+      bar.id = "cristal-titlebar";
+      bar.innerHTML =
+        `<div class="ct-left"></div>` + // ahí queda el botón "···" nativo de Spotify
+        `<div class="ct-title"><span></span></div>` +
+        `<div class="ct-btns">` +
+        `<button data-a="min" title="Minimizar">${svg("M2 5h6")}</button>` +
+        `<button data-a="max" title="Maximizar">${svg("M2 2h6v6H2z")}</button>` +
+        `<button data-a="close" title="Cerrar">${svg("M2 2l6 6M8 2l-6 6")}</button>` +
+        `</div>`;
+      bar.querySelector(".ct-title span").textContent = CRISTAL_TITLE;
+      bar.querySelectorAll("button").forEach((b) => {
+        b.addEventListener("mousedown", (e) => e.stopPropagation());
+        b.addEventListener("click", () => win(b.dataset.a));
+      });
+      windowZone(bar, (t) => !t.closest("button"));
+      document.body.appendChild(bar);
+      document.documentElement.classList.add("cristal-has-titlebar");
+    }
+    windowZone(document.querySelector(".Root__globalNav"), navEmpty);
+  }
+
+  // ── Inicio: solo música ──
+  const HIDE_CHIPS = /^(podcasts?|audiobooks?|audiolibros?|podcasts y programas)$/i;
+  const MUSIC_CHIP = /^(music|música)$/i;
+  // Estanterías de Inicio que se ocultan (relleno, descubrimiento y promos).
+  // Se quedan: accesos rápidos, "Recommended for today", tus artistas,
+  // tus playlists, tus mixes ("Made For") y novedades de tus artistas.
+  const HIDE_SHELVES = new RegExp([
+    "getting started", "primeros pasos", "podcast", "episod", "audiobook", "audiolibro",
+    "your shows", "tus programas", "popular shows", "programas populares",
+    "^more like", "^más como", "best of artists", "lo mejor de",
+    "top picks in new music", "recommended stations", "emisoras recomendadas",
+    "popular radio", "radio popular", "trending", "tendencias", "charts", "listas",
+    "popular albums", "álbumes populares", "popular artists", "artistas populares",
+    "sponsored", "patrocinad", "advertisement", "anuncio", "merch", "concert", "concierto",
+    "music videos", "vídeos musicales", "fresh new music",
+  ].join("|"), "i");
+  let autoMusicDone = false;
+
+  function tidyHome() {
+    const chips = document.querySelectorAll(".Root__main-view [role=checkbox], .Root__main-view [class*='legacy-chip']");
+    chips.forEach((c) => {
+      if (HIDE_CHIPS.test(c.textContent.trim())) c.classList.add("cristal-hidden");
+    });
+    if (Spicetify.Platform.History.location.pathname === "/" && !autoMusicDone) {
+      const music = [...chips].find((c) => MUSIC_CHIP.test(c.textContent.trim()));
+      if (music) {
+        autoMusicDone = true;
+        if (music.getAttribute("aria-checked") !== "true") music.click();
+      }
+    }
+    document.querySelectorAll(".Root__main-view section").forEach((sec) => {
+      if (sec.dataset.testid === "home-page") return;
+      const title = [sec.getAttribute("aria-label") || "", sec.querySelector("h2")?.textContent || ""].join(" ").trim();
+      const promo = sec.querySelector("[data-testid=big-card-toggle-preview-button], [data-testid*=ad-], [data-testid*=sponsored], [data-testid=concert-promo]");
+      if (promo || (title && HIDE_SHELVES.test(title))) sec.classList.add("cristal-hidden");
+    });
+  }
+  Spicetify.Platform.History.listen((loc) => {
+    if (loc.pathname === "/") autoMusicDone = false;
+  });
+  new MutationObserver(() => {
+    clearTimeout(tidyHome._t);
+    tidyHome._t = setTimeout(() => {
+      tidyHome();
+      windowZone(document.querySelector(".Root__globalNav"), navEmpty); // React puede recrear la barra
+    }, 120);
+  }).observe(document.body, { childList: true, subtree: true });
+  tidyHome();
+})();

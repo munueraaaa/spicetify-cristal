@@ -1,0 +1,12 @@
+[Unit]
+Description=Spicetify Cristal: barra de título de Spotify (servicio local de ventana)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/share/spicetify-cristal/cristal-window.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

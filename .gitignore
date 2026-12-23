@@ -1,0 +1,9 @@
+# secretos y artefactos locales
+token
+*.token
+__pycache__/
+*.pyc
+# el logo de Spotify no se distribuye: se genera en cada equipo
+*.ico
+icon/*.png
+spicetify-cristal.png
