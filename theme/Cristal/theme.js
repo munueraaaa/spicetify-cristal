@@ -26,19 +26,31 @@ const CRISTAL_WINDOW_PORT = 47811;
     document.body.prepend(bg);
   }
   const toUrl = (u) => (!u ? "" : u.startsWith("spotify:image:") ? "https://i.scdn.co/image/" + u.slice(14) : u);
+  const cssNum = (name, def) => {
+    const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+    return Number.isFinite(v) ? v : def;
+  };
   let last = "";
   function updateCover() {
     const m = (Spicetify.Player.data && Spicetify.Player.data.item && Spicetify.Player.data.item.metadata) || {};
-    const url = toUrl(m.image_xlarge_url || m.image_large_url || m.image_url || m.image_small_url);
+    const url = toUrl(m.image_large_url || m.image_url || m.image_xlarge_url || m.image_small_url);
     if (!url || url === last) return;
     last = url;
     const img = new Image();
     img.onload = () => {
-      bg.classList.add("cristal-fade");
-      setTimeout(() => {
-        document.documentElement.style.setProperty("--cristal-cover", `url("${url}")`);
-        bg.classList.remove("cristal-fade");
-      }, 250);
+      // canvas pequeño + desenfoque una sola vez; el navegador lo estira suave
+      const S = 160;
+      const cv = document.createElement("canvas");
+      cv.width = S; cv.height = S;
+      const ctx = cv.getContext("2d");
+      const blur = cssNum("--cristal-blur", 70) * S / 1000;   // escala el radio al canvas
+      const dim = cssNum("--cristal-dim", 0.55);
+      ctx.filter = `blur(${blur}px) saturate(1.5) brightness(${dim})`;
+      const pad = S * 0.15;                                    // margen para que el borde no se aclare
+      ctx.drawImage(img, -pad, -pad, S + 2 * pad, S + 2 * pad);
+      bg.appendChild(cv);
+      requestAnimationFrame(() => requestAnimationFrame(() => cv.classList.add("on")));
+      setTimeout(() => { [...bg.querySelectorAll("canvas")].slice(0, -1).forEach((o) => o.remove()); }, 800);
     };
     img.src = url;
   }
@@ -84,10 +96,41 @@ const CRISTAL_WINDOW_PORT = 47811;
   const navEmpty = (t) => !t.closest(INTERACTIVE) && !t.closest(".main-globalNav-searchContainer, .main-globalNav-contentRight > *");
 
   if (titlebarOn) {
+    // Mientras se redimensiona, el contenido de los paneles se congela a su tamaño
+    // actual (contain: strict): Spotify no recoloca cientos de tarjetas en cada
+    // paso y el borde sigue al ratón con fluidez. Al soltar se recoloca una vez.
+    const FREEZE = [
+      ".main-view-container__scroll-node > div:first-child",
+      ".main-yourLibraryX-libraryContainer",
+      ".Root__right-sidebar-peekContent",
+      ".main-nowPlayingBar-nowPlayingBar",
+    ];
+    let frozen = [];
+    function freeze() {
+      unfreeze();
+      for (const el of document.querySelectorAll(FREEZE.join(","))) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        frozen.push([el, el.style.cssText]);
+        el.style.setProperty("width", r.width + "px", "important");
+        el.style.setProperty("height", r.height + "px", "important");
+        el.style.setProperty("min-width", r.width + "px", "important");
+        el.style.setProperty("max-width", r.width + "px", "important");
+        el.style.setProperty("flex", "none", "important");
+        el.style.setProperty("contain", "strict", "important");
+      }
+      document.documentElement.classList.add("cristal-resizing");
+    }
+    function unfreeze() {
+      for (const [el, css] of frozen) el.style.cssText = css;
+      frozen = [];
+      document.documentElement.classList.remove("cristal-resizing");
+    }
+
     // mover / redimensionar: KWin sigue al cursor hasta que se suelta el ratón
     let session = false;
-    const startSession = (a) => { session = true; win(a); };
-    const endSession = () => { if (session) { session = false; win("end"); } };
+    const startSession = (a) => { session = true; if (a.startsWith("resize")) freeze(); win(a); };
+    const endSession = () => { if (session) { session = false; win("end"); setTimeout(unfreeze, 60); } };
     window.addEventListener("mousemove", (e) => {
       if (!dragStart || !(e.buttons & 1)) { dragStart = null; return; }
       if (Math.abs(e.screenX - dragStart[0]) + Math.abs(e.screenY - dragStart[1]) > 5) {
