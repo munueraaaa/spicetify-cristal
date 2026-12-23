@@ -42,6 +42,13 @@ if command -v kwriteconfig6 >/dev/null; then
   qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
   ok "Regla de ventana quitada"
 fi
+# Spotify (flatpak) vuelve a Wayland: se restaura el override que hubiera antes
+if [ -e "$BACKUP/flatpak-override.done" ]; then
+  OVR="$HOME/.local/share/flatpak/overrides/com.spotify.Client"
+  if [ -f "$BACKUP/flatpak-override" ]; then cp "$BACKUP/flatpak-override" "$OVR"; else rm -f "$OVR"; fi
+  rm -f "$BACKUP/flatpak-override" "$BACKUP/flatpak-override.done"
+  ok "Ajustes de flatpak de Spotify restaurados"
+fi
 
 # ── Iconos ──
 SP="$([ -n "$SPICETIFY" ] && "$SPICETIFY" config spotify_path 2>/dev/null || true)"

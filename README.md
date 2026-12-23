@@ -83,6 +83,7 @@ Opciones:
 |---|---|
 | `--titulo "texto"` | Pone tu propio texto en la barra de título |
 | `--sin-barra` | No instala la barra de título propia (deja la de tu escritorio) |
+| `--wayland` | No pasar Spotify a XWayland (mover/redimensionar con el método de respaldo) |
 | `--sin-icono` | No cambia el icono de Spotify |
 
 Recomendado aparte: [Marketplace](https://github.com/spicetify/marketplace) y **Lyrics Plus**, que viene con Spicetify (`spicetify config custom_apps lyrics-plus && spicetify apply`).
@@ -133,7 +134,9 @@ Detalles útiles:
 - Spotify bloquea el `fetch()` a localhost desde la app, pero las peticiones de imagen sí llegan: los botones llaman al servicio con `new Image().src`.
 - El arrastre empieza solo cuando el ratón se ha movido unos píxeles con el botón pulsado. Si empezara al pulsar, el segundo clic se perdería y el doble clic no funcionaría.
 - Sin marco de KWin no hay bordes para estirar. El tema pone franjas invisibles de 5 px en los bordes (12 px en las esquinas). Al pulsarlas, el servicio carga un script de KWin que sigue la posición real del cursor (`workspace.cursorPosChanged`) y ajusta el tamaño hasta que sueltas. Mover desde el título funciona igual.
-- Para que estirar vaya fluido: (1) el script de KWin va **al ritmo de Spotify** y no pide un tamaño nuevo hasta que ha pintado el anterior (`frameGeometryChanged`), así no se acumulan peticiones ni salen fotogramas cortados; (2) mientras dura el gesto, el contenido de la vista principal (lo que más cuesta recolocar) se congela con `contain: strict` y se recoloca una vez al soltar. La biblioteca, el panel derecho y el reproductor siguen vivos. (3) El fondo se pinta una vez por canción en un canvas pequeño ya desenfocado, y los paneles no usan `backdrop-filter`.
+- **Mover y redimensionar son los nativos de KDE.** El instalador pasa Spotify (flatpak) a XWayland y la barra y los bordes del tema le piden a KWin el gesto estándar `_NET_WM_MOVERESIZE`, como hacen GTK o Electron con sus ventanas sin marco. KWin sigue al ratón sincronizado con Spotify (XSync), suelta en el instante en que sueltas el botón y ofrece *snap* a los bordes y mosaico como con cualquier ventana. Con `--wayland` no se toca y se usa un método de respaldo (un script de KWin que sigue al cursor), menos fino.
+- Mientras estiras, el contenido de la vista principal se congela y se recoloca una vez al soltar; la biblioteca, el panel derecho y el reproductor siguen vivos.
+- Límite conocido: en **Inicio** Spotify tarda ~30-50 ms en recolocar sus estanterías en cada cambio de tamaño, así que ahí estirar va a unos 20 fps. No es del tema: con la barra normal de KDE y sin tema va igual o peor (medido).
 
 ## Problemas conocidos
 

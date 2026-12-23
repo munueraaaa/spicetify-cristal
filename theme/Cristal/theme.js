@@ -138,8 +138,11 @@ const CRISTAL_WINDOW_PORT = 47811;
     // mover / redimensionar: KWin sigue al cursor hasta que se suelta el ratón
     let session = false;
     const startSession = (a) => { session = true; if (a.startsWith("resize")) freeze(); win(a); };
-    const endSession = () => { if (session) { session = false; win("end"); setTimeout(unfreeze, 60); } };
+    const endSession = () => { if (session) { session = false; win("end"); unfreeze(); } };
     window.addEventListener("mousemove", (e) => {
+      // con el gesto nativo KWin se queda el ratón y puede no llegar "mouseup":
+      // el primer movimiento sin botón pulsado también cierra la sesión
+      if (session && !(e.buttons & 1)) endSession();
       if (!dragStart || !(e.buttons & 1)) { dragStart = null; return; }
       if (Math.abs(e.screenX - dragStart[0]) + Math.abs(e.screenY - dragStart[1]) > 5) {
         dragStart = null;
@@ -148,6 +151,8 @@ const CRISTAL_WINDOW_PORT = 47811;
     }, true);
     window.addEventListener("mouseup", () => { dragStart = null; endSession(); }, true);
     window.addEventListener("blur", endSession);
+    window.addEventListener("pointercancel", endSession, true);
+    document.addEventListener("mouseleave", (e) => { if (session && !(e.buttons & 1)) endSession(); });
 
     // bordes y esquinas para redimensionar (la ventana no tiene marco de KWin)
     if (!document.getElementById("cristal-resize")) {

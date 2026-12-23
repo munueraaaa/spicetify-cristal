@@ -12,6 +12,7 @@ PY="/usr/bin/python3"; [ -x "$PY" ] || PY="python3"
 
 TITLEBAR=1
 ICON=1
+XWAYLAND=1
 TITLE=""
 
 usage() {
@@ -21,6 +22,8 @@ Uso: ./install.sh [opciones]
   --titulo "texto"   texto de la barra de título (por defecto: follow the m3tk0d)
   --sin-barra        no instalar la barra de título propia (deja la de tu escritorio)
   --sin-icono        no cambiar el icono de Spotify
+  --wayland          no pasar Spotify (flatpak) a XWayland; mover y redimensionar
+                     usarán el método de respaldo, menos fino
   -h, --help         esta ayuda
 EOF
 }
@@ -30,6 +33,7 @@ while [ $# -gt 0 ]; do
     --titulo) TITLE="${2:?falta el texto}"; shift 2 ;;
     --sin-barra) TITLEBAR=0; shift ;;
     --sin-icono) ICON=0; shift ;;
+    --wayland) XWAYLAND=0; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Opción desconocida: $1"; usage; exit 1 ;;
   esac
@@ -108,6 +112,21 @@ if [ "$TITLEBAR" = 1 ]; then
     *) RULES="${RULES:+$RULES,}$RULE" ;;
   esac
   kwriteconfig6 --file kwinrulesrc --group General --key rules "$RULES"
+
+  # Spotify (flatpak) en XWayland: así KWin puede mover y redimensionar la
+  # ventana sin marco de forma nativa (_NET_WM_MOVERESIZE), igual que cualquier
+  # otra app: sigue al ratón sincronizado con Spotify, suelta al instante y
+  # ofrece snap a los bordes. En Wayland solo la propia app podría pedirlo.
+  OVR="$HOME/.local/share/flatpak/overrides/com.spotify.Client"
+  if [ "$XWAYLAND" = 1 ] && command -v flatpak >/dev/null && flatpak info com.spotify.Client >/dev/null 2>&1; then
+    mkdir -p "$DATA/backup"
+    if [ ! -e "$DATA/backup/flatpak-override.done" ]; then
+      [ -f "$OVR" ] && cp "$OVR" "$DATA/backup/flatpak-override" || rm -f "$DATA/backup/flatpak-override"
+      touch "$DATA/backup/flatpak-override.done"
+    fi
+    flatpak override --user --socket=x11 --nosocket=wayland com.spotify.Client
+    ok "Spotify (flatpak) usará XWayland: mover y redimensionar nativos de KWin (efecto al reabrir Spotify)"
+  fi
   kwriteconfig6 --file kwinrulesrc --group General --key count "$(echo "$RULES" | tr ',' '\n' | grep -c .)"
   qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
   ok "Regla de ventana «Spotify sin barra de KWin (Spicetify Cristal)»"

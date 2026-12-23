@@ -10,12 +10,21 @@ doble clic, el arrastre y los bordes piden aquí
   resize-n|s|e|w|ne|nw|se|sw  empezar a redimensionar desde ese borde
   end                         soltar (fin de mover / redimensionar)
 
-Mover y redimensionar cargan un script de KWin que sigue la posición real del
-cursor (workspace.cursorPosChanged) hasta que llega "end" al soltar el ratón.
+Mover y redimensionar:
+  · Spotify en XWayland (lo que configura install.sh): se le pide a KWin el gesto
+    NATIVO con el mensaje estándar _NET_WM_MOVERESIZE, igual que hacen GTK o
+    Electron con sus ventanas sin marco. KWin sigue al ratón, sincroniza cada
+    fotograma con Spotify (XSync), suelta al soltar el botón y ofrece snap a los
+    bordes y ajuste en mosaico como con cualquier otra ventana.
+  · Spotify en Wayland (respaldo): en Wayland solo la propia app puede pedir ese
+    gesto, así que se carga un script de KWin que sigue la posición del cursor
+    (workspace.cursorPosChanged) hasta que llega "end" al soltar el ratón.
 
 Seguridad: solo escucha en 127.0.0.1, exige un token aleatorio (generado por
 install.sh) y solo actúa sobre la ventana de Spotify.
 """
+import ctypes
+import ctypes.util
 import http.server
 import itertools
 import os
@@ -99,6 +108,112 @@ if (win) {
   });
 }
 """
+
+# ── Vía nativa (X11 / XWayland): _NET_WM_MOVERESIZE ──
+# Dirección según la especificación EWMH.
+MOVERESIZE_DIR = {"nw": 0, "n": 1, "ne": 2, "e": 3, "se": 4, "s": 5, "sw": 6, "w": 7, "move": 8}
+
+
+class _XClientMessage(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("send_event", ctypes.c_int),
+                ("display", ctypes.c_void_p), ("window", ctypes.c_ulong), ("message_type", ctypes.c_ulong),
+                ("format", ctypes.c_int), ("data", ctypes.c_long * 5)]
+
+
+class _XEvent(ctypes.Union):
+    _fields_ = [("xclient", _XClientMessage), ("pad", ctypes.c_long * 24)]
+
+
+def _load_x11():
+    name = ctypes.util.find_library("X11")
+    if not name:
+        return None
+    x = ctypes.CDLL(name)
+    vp, ul, i, ui = ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_uint
+    P = ctypes.POINTER
+    x.XOpenDisplay.restype = vp; x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x.XCloseDisplay.argtypes = [vp]
+    x.XDefaultRootWindow.restype = ul; x.XDefaultRootWindow.argtypes = [vp]
+    x.XInternAtom.restype = ul; x.XInternAtom.argtypes = [vp, ctypes.c_char_p, i]
+    x.XGetWindowProperty.argtypes = [vp, ul, ul, ctypes.c_long, ctypes.c_long, i, ul,
+                                     P(ul), P(i), P(ul), P(ul), P(vp)]
+    x.XFree.argtypes = [vp]
+    x.XQueryPointer.argtypes = [vp, ul, P(ul), P(ul), P(i), P(i), P(i), P(i), P(ui)]
+    x.XSendEvent.argtypes = [vp, ul, i, ctypes.c_long, vp]
+    x.XFlush.argtypes = [vp]
+    return x
+
+
+X11 = _load_x11()
+
+
+def _x_env() -> dict:
+    """DISPLAY/XAUTHORITY: del entorno, o del gestor de sesión si el servicio arrancó antes."""
+    env = {k: os.environ[k] for k in ("DISPLAY", "XAUTHORITY") if os.environ.get(k)}
+    if "DISPLAY" not in env:
+        out = subprocess.run(["systemctl", "--user", "show-environment"], capture_output=True, text=True).stdout
+        for line in out.splitlines():
+            k, _, v = line.partition("=")
+            if k in ("DISPLAY", "XAUTHORITY"):
+                env[k] = v
+    return env
+
+
+def x11_moveresize(kind: str) -> bool:
+    """Pide a KWin mover/redimensionar de forma nativa. False si Spotify no es una ventana X11."""
+    if X11 is None:
+        return False
+    env = _x_env()
+    if "DISPLAY" not in env:
+        return False
+    if env.get("XAUTHORITY"):
+        os.environ["XAUTHORITY"] = env["XAUTHORITY"]
+    d = X11.XOpenDisplay(env["DISPLAY"].encode())
+    if not d:
+        return False
+    try:
+        root = X11.XDefaultRootWindow(d)
+        atom = lambda n: X11.XInternAtom(d, n.encode(), 0)
+
+        def prop(w, name):
+            at, fmt, n, rest, data = ctypes.c_ulong(), ctypes.c_int(), ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_void_p()
+            ok = X11.XGetWindowProperty(d, w, atom(name), 0, 4096, 0, 0, ctypes.byref(at), ctypes.byref(fmt),
+                                        ctypes.byref(n), ctypes.byref(rest), ctypes.byref(data)) == 0
+            return (data, n.value) if ok and data.value else (None, 0)
+
+        data, n = prop(root, "_NET_CLIENT_LIST")
+        if not data:
+            return False
+        wins = [ctypes.cast(data, ctypes.POINTER(ctypes.c_ulong))[k] for k in range(n)]
+        X11.XFree(data)
+        target = None
+        for w in wins:
+            data, n = prop(w, "WM_CLASS")
+            if data:
+                classes = ctypes.string_at(data, n).split(b"\0")
+                X11.XFree(data)
+                if any(c.lower() == WINDOW_CLASS.encode() for c in classes):
+                    target = w
+                    break
+        if target is None:
+            return False
+        r, ch = ctypes.c_ulong(), ctypes.c_ulong()
+        rx, ry, wx, wy, mask = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_uint()
+        X11.XQueryPointer(d, root, ctypes.byref(r), ctypes.byref(ch), ctypes.byref(rx), ctypes.byref(ry),
+                          ctypes.byref(wx), ctypes.byref(wy), ctypes.byref(mask))
+        ev = _XEvent()
+        ev.xclient.type = 33  # ClientMessage
+        ev.xclient.window = target
+        ev.xclient.message_type = atom("_NET_WM_MOVERESIZE")
+        ev.xclient.format = 32
+        ev.xclient.data[:] = [rx.value, ry.value, MOVERESIZE_DIR[kind], 1, 1]  # botón 1, origen: aplicación
+        X11.XSendEvent(d, root, 0, (1 << 19) | (1 << 20), ctypes.byref(ev))  # SubstructureRedirect|Notify
+        X11.XFlush(d)
+        return True
+    finally:
+        X11.XCloseDisplay(d)
+
+
 counter = itertools.count()
 lock = threading.Lock()
 TMP = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir(), "spicetify-cristal")
@@ -142,11 +257,13 @@ def end_session() -> None:
 def kwin(action: str) -> None:
     with lock:
         if action == "end":
-            # deja que se aplique el último tamaño pendiente antes de descargar
+            # (vía nativa: KWin ya soltó solo; aquí no hay nada que hacer)
+            # respaldo Wayland: un instante para el último tamaño pendiente y fuera
             cur = session["name"]
-            t = threading.Timer(0.25, lambda: kwin("_unload:" + str(cur)))
-            t.daemon = True
-            t.start()
+            if cur:
+                t = threading.Timer(0.06, lambda: kwin("_unload:" + str(cur)))
+                t.daemon = True
+                t.start()
         elif action.startswith("_unload:"):
             if session["name"] and action == "_unload:" + session["name"]:
                 end_session()  # (si ya empezó otra sesión, no se toca)
@@ -157,6 +274,8 @@ def kwin(action: str) -> None:
         elif action in SESSIONS:
             end_session()
             mode, _, edge = action.partition("-")
+            if x11_moveresize(edge or mode):
+                return
             name, path = load(SESSION_SCRIPT % {"cls": WINDOW_CLASS, "mode": mode, "edge": edge}, action)
             # por si nunca llega "end" (p. ej. Spotify se cierra a mitad)
             t = threading.Timer(30.0, lambda: kwin("end"))
