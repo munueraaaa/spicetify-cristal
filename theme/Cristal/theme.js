@@ -211,19 +211,19 @@ const CRISTAL_WINDOW_PORT = 47811;
   homeToMusic(H.location);
 
   const HIDE_CHIPS = /^(podcasts?|audiobooks?|audiolibros?|podcasts y programas)$/i;
-  // Estanterías de Inicio que se ocultan (relleno, descubrimiento y promos).
-  // Se quedan: accesos rápidos, "Recommended for today", tus artistas,
-  // tus playlists, tus mixes ("Made For") y novedades de tus artistas.
-  const HIDE_SHELVES = new RegExp([
-    "getting started", "primeros pasos", "podcast", "episod", "audiobook", "audiolibro",
-    "your shows", "tus programas", "popular shows", "programas populares",
-    "^more like", "^más como", "best of artists", "lo mejor de",
-    "top picks in new music", "recommended stations", "emisoras recomendadas",
-    "popular radio", "radio popular", "trending", "tendencias", "charts", "listas",
-    "popular albums", "álbumes populares", "popular artists", "artistas populares",
-    "sponsored", "patrocinad", "advertisement", "anuncio", "merch", "concert", "concierto",
-    "music videos", "vídeos musicales", "fresh new music",
+  // Inicio en modo LISTA BLANCA: solo lo tuyo. Se quedan los accesos rápidos
+  // de arriba (tu biblioteca), tus playlists, tus artistas favoritos, lo
+  // escuchado hace poco y las novedades de los artistas que escuchas. Todo lo
+  // demás (recomendaciones, éxitos, moods, "Made For", lo que Spotify añada
+  // mañana) se oculta sin tener que conocer su nombre.
+  const KEEP_SHELVES = new RegExp([
+    "new releases", "novedades", "nuevos lanzamientos", "lanzamientos para ti",
+    "your playlists", "tus playlists", "tus listas",
+    "your favorite artists", "tus artistas favoritos",
+    "recently played", "escuchado recientemente", "reproducido recientemente",
+    "jump back in", "vuelve a escuchar",
   ].join("|"), "i");
+  const SHORTCUTS = "[class*=homeShortcutsGrid], [data-testid=home-shortcuts]";
   const AD = "[data-testid=home-ads-container], [data-testid=embedded-ad], [data-testid=ad-companion-card], [data-testid*=sponsored], [data-testid=concert-promo]";
   const PROMO = AD + ", [data-testid=big-card-toggle-preview-button]";
 
@@ -235,7 +235,8 @@ const CRISTAL_WINDOW_PORT = 47811;
     let hide = !!sec.querySelector(AD); // anuncios: en cualquier página
     if (!hide && isHome(H.location)) {
       const title = (sec.getAttribute("aria-label") || "") + " " + (sec.querySelector("h2")?.textContent || "");
-      hide = !!sec.querySelector(PROMO) || HIDE_SHELVES.test(title.trim());
+      const keep = !!sec.querySelector(SHORTCUTS) || KEEP_SHELVES.test(title.trim());
+      hide = !keep || !!sec.querySelector(PROMO);
     }
     if (hide !== sec.classList.contains("cristal-hidden")) sec.classList.toggle("cristal-hidden", hide);
   }

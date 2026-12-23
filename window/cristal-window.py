@@ -147,9 +147,10 @@ def _load_x11():
 X11 = _load_x11()
 
 
-def _x_env() -> dict:
-    """DISPLAY/XAUTHORITY: del entorno, o del gestor de sesión si el servicio arrancó antes."""
-    env = {k: os.environ[k] for k in ("DISPLAY", "XAUTHORITY") if os.environ.get(k)}
+def _x_env(fresh: bool = False) -> dict:
+    """DISPLAY/XAUTHORITY: del entorno, o del gestor de sesión (si el servicio
+    arrancó antes que la sesión gráfica o se ha vuelto a iniciar sesión)."""
+    env = {} if fresh else {k: os.environ[k] for k in ("DISPLAY", "XAUTHORITY") if os.environ.get(k)}
     if "DISPLAY" not in env:
         out = subprocess.run(["systemctl", "--user", "show-environment"], capture_output=True, text=True).stdout
         for line in out.splitlines():
@@ -163,12 +164,17 @@ def x11_moveresize(kind: str) -> bool:
     """Pide a KWin mover/redimensionar de forma nativa. False si Spotify no es una ventana X11."""
     if X11 is None:
         return False
-    env = _x_env()
-    if "DISPLAY" not in env:
-        return False
-    if env.get("XAUTHORITY"):
-        os.environ["XAUTHORITY"] = env["XAUTHORITY"]
-    d = X11.XOpenDisplay(env["DISPLAY"].encode())
+    d = None
+    for fresh in (False, True):  # 2º intento: entorno recién leído (p. ej. tras volver a iniciar sesión)
+        env = _x_env(fresh)
+        if "DISPLAY" not in env:
+            continue
+        if env.get("XAUTHORITY"):
+            os.environ["XAUTHORITY"] = env["XAUTHORITY"]
+        os.environ["DISPLAY"] = env["DISPLAY"]
+        d = X11.XOpenDisplay(env["DISPLAY"].encode())
+        if d:
+            break
     if not d:
         return False
     try:

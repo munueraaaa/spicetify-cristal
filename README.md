@@ -21,7 +21,7 @@ Hecho para Linux con KDE Plasma (funciona también fuera de KDE, sin la barra de
 - **Icono cromado:** el logo de Spotify de siempre, en metal gris en vez de verde. Sale en la barra de tareas, el menú y la ventana.
 
 **Menos ruido**
-- **Inicio solo con música.** Arranca en *Música*, sin la barra de filtros ni los bloques de podcasts, audiolibros, "Getting started", "More like…", "Best of artists", emisoras, tendencias, listas y promos.
+- **Inicio solo con lo tuyo.** Arranca en *Música*, sin barra de filtros, y en modo lista blanca: solo los accesos rápidos de tu biblioteca, tus playlists, tus artistas favoritos, lo escuchado hace poco y las novedades de los artistas que escuchas. Recomendaciones, éxitos, moods, "Made For", podcasts y promos fuera, incluidos los bloques nuevos que Spotify vaya añadiendo.
 - **Se quedan** tus accesos rápidos, "Recommended for today", tus artistas favoritos, tus playlists, tus mixes ("Made For…") y las novedades de artistas que escuchas.
 - **Anuncios visuales y promos ocultos:** el anuncio grande de Inicio, los del panel derecho, encuestas, promos de conciertos y botones de Premium y "descargar la app".
 - **Fuera botones que sobran:** novedades (la campana), actividad de amigos, explorar y la lista de primeros pasos. En el panel derecho se quita "Related music videos".
@@ -142,7 +142,7 @@ Detalles útiles:
 
 - Si arrastrar o estirar falla en tu sistema, los atajos de KDE funcionan siempre: **Meta + arrastrar** mueve y **Meta + clic derecho + arrastrar** redimensiona.
 - Spotify cambia sus clases internas de vez en cuando. Si tras una actualización reaparece algún anuncio o bloque, abre un *issue* con una captura.
-- Los bloques de Inicio se filtran por su título, en inglés y español. Inicio abre directamente el feed *Música* y los bloques se clasifican antes de pintarse, así que no hay parpadeo ni saltos de contenido. Las reglas CSS con `:has()` (caras de evaluar) se sustituyeron por una clase que pone theme.js.
+- Los bloques de Inicio se filtran por su título, en inglés y español (lista blanca: si Spotify cambia el nombre de uno de los que se quedan, desaparece y hay que añadirlo a `KEEP_SHELVES` en theme.js). Inicio abre directamente el feed *Música* y los bloques se clasifican antes de pintarse, así que no hay parpadeo ni saltos de contenido. Las reglas CSS con `:has()` (caras de evaluar) se sustituyeron por una clase que pone theme.js.
 - Rendimiento medido con el protocolo de DevTools (scroll, reposo, clics, 45 navegaciones). En reposo el tema no hace trabajo: no hay temporizadores permanentes. Con el tema el scroll recalcula menos estilos que Spotify sin él (46 frente a 84 ms en 4 s de scroll por Inicio).
 
 ## Créditos
