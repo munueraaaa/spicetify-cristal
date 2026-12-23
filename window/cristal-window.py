@@ -57,7 +57,9 @@ SESSION_SCRIPT = FIND + """
 if (win) {
   const mode = "%(mode)s";
   const edge = "%(edge)s";
-  const c0 = workspace.cursorPos;
+  // copiar por valor: workspace.cursorPos es un objeto vivo que se actualiza solo
+  const p0 = workspace.cursorPos;
+  const c0 = { x: p0.x, y: p0.y };
   let g = win.frameGeometry;
   if (mode === "move" && win.maximizeMode !== 0) {
     // arrastrar una ventana maximizada la restaura bajo el cursor
