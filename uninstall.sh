@@ -51,6 +51,16 @@ if [ -e "$BACKUP/flatpak-override.done" ]; then
 fi
 
 # ── Iconos ──
+# Solo se regenera una caché de iconos que ya existiera y en un tema completo
+# (con index.theme). Con "-t" sobre una carpeta sin index.theme (lo normal en
+# ~/.local/share/icons/hicolor) sale una caché casi vacía que esconde iconos.
+refresh_icon_cache() {
+  if [ -f "$1/index.theme" ] && [ -f "$1/icon-theme.cache" ]; then
+    gtk-update-icon-cache -f "$1" >/dev/null 2>&1 || rm -f "$1/icon-theme.cache"
+  elif [ ! -f "$1/index.theme" ]; then
+    rm -f "$1/icon-theme.cache"
+  fi
+}
 SP="$([ -n "$SPICETIFY" ] && "$SPICETIFY" config spotify_path 2>/dev/null || true)"
 if [ -d "$BACKUP/app-icons" ] && [ -n "$SP" ] && [ -d "$SP/icons" ]; then
   cp -a "$BACKUP/app-icons/." "$SP/icons/"
@@ -65,12 +75,12 @@ if [ -d "$BACKUP/icon-theme" ]; then
       mkdir -p "$(dirname "$dest/$rel")"
       cp -a "$tdir/$rel" "$dest/$rel"
     done
-    gtk-update-icon-cache -f -t "$dest" >/dev/null 2>&1 || true
+    refresh_icon_cache "$dest"
     ok "Tema de iconos «$theme» restaurado"
   done
 fi
 find "$HOME/.local/share/icons/hicolor" \( -name 'spicetify-cristal.*' -o -name 'com.spotify.Client.png' \) -delete 2>/dev/null
-gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
+refresh_icon_cache "$HOME/.local/share/icons/hicolor"
 if [ -f "$BACKUP/desktop/com.spotify.Client.desktop" ]; then
   cp -a "$BACKUP/desktop/com.spotify.Client.desktop" "$HOME/.local/share/applications/"
 else
